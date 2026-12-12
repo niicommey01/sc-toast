@@ -1,0 +1,13 @@
+{
+    "id": "screenshotToast",
+    "name": "Screenshot Toast",
+    "description": "Bottom-centre toast with in-place rename, Open and Show-in-folder for screenshots and recordings.",
+    "version": "1.0.0",
+    "license": "MIT",
+    "author": "Local setup",
+    "icon": "photo_camera",
+    "type": "daemon",
+    "component": "./ScreenshotToast.qml",
+    "permissions": ["process"],
+    "requires_dms": ">=2.1.0"
+}
