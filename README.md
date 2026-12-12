@@ -11,9 +11,28 @@ recording is saved, with an editable filename, **Open** (default app) and
 └────────────────────────────────────────────────────┘
 ```
 
-Click the filename to rename it in place (Enter commits, Esc cancels, the
-extension is kept if you don't type one). Toasts stack from the bottom
-(newest nearest the edge, cap 5) and dismiss after 5 seconds.
+The card is macOS-style frosted glass: niri blurs what's behind it through the
+ext-background-effect protocol (only while DMS blur is on; otherwise the card
+turns near-opaque), with a thumbnail of the screenshot on the left. Cards rise
+in on a spring, restack with a spring, and fade and shrink away.
+
+- Click the thumbnail or **Open** to open the file.
+- Click the filename to rename it in place (Enter commits, Esc cancels; the
+  stem is preselected so the extension is kept).
+- Hover a card to pause its timer and show the close button; swipe it
+  sideways to dismiss it.
+
+Toasts stack from the bottom (newest nearest the edge, cap 5) and dismiss
+after 7 seconds.
+
+## niri's own screenshot notification
+
+niri always sends a "Screenshot captured / You can paste the image from the
+clipboard." notification and has no option to turn it off. A DMS notification
+rule drops it instead (`notificationRules` in
+`~/.config/DankMaterialShell/settings.json`): summary is exactly
+`Screenshot captured` and body contains `paste the image from the clipboard`,
+action `ignore`. You can see it under Settings → Notifications → Rules.
 
 ## How it works
 
