@@ -40,7 +40,9 @@ action `ignore`. You can see it under Settings → Notifications → Rules.
   renames so a toast's own rename doesn't re-toast.
 - The DMS `daemon` plugin runs that watcher as a child `Process` and renders
   the toasts in a `PanelWindow` (layer-shell overlay) at the bottom-centre.
-- Actions: **Open** → `xdg-open <path>`; **Show in folder** → `xdg-open <dir>`;
+- Actions: **Open** → `xdg-open <path>`; **Show in Folder** → the
+  `org.freedesktop.FileManager1.ShowItems` D-Bus call, which opens the folder
+  with the file selected (falls back to `xdg-open <dir>`);
   **rename** → `toastctl.py rename <path> <name>`.
 
 No capture keybinds are changed: niri's `Print` and gpu-screen-recorder's

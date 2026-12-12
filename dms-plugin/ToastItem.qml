@@ -436,7 +436,7 @@ Item {
 
                     GlassButton {
                         text: "Show in Folder"
-                        onActivated: Quickshell.execDetached(["xdg-open", toast.dirname(toast.filePath)])
+                        onActivated: toast.showInFolder()
                     }
                 }
 
@@ -579,6 +579,18 @@ Item {
 
     function openFile() {
         Quickshell.execDetached(["xdg-open", toast.filePath]);
+    }
+
+    // Open the containing folder with the file selected, through the
+    // freedesktop FileManager1 D-Bus API (Dux Files, Dolphin, Nautilus, ...).
+    // If no file manager answers, fall back to just opening the folder.
+    // fileUrl() percent-encodes commas, which dbus-send would split on.
+    function showInFolder() {
+        Quickshell.execDetached(["sh", "-c",
+            'dbus-send --session --print-reply --dest=org.freedesktop.FileManager1 '
+            + '/org/freedesktop/FileManager1 org.freedesktop.FileManager1.ShowItems '
+            + 'array:string:"$1" string:"" >/dev/null 2>&1 || xdg-open "$2"',
+            "sh", toast.fileUrl(toast.filePath), toast.dirname(toast.filePath)]);
     }
 
     function beginEdit() {
