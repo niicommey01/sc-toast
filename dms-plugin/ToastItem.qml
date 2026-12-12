@@ -45,18 +45,6 @@ Item {
         NumberAnimation { target: toast; property: "opacity"; from: 0; to: 1; duration: 150 }
     }
 
-    Loader {
-        id: shadowLoader
-        anchors.fill: surface
-        z: -1
-        active: Theme.elevationEnabled
-        sourceComponent: ElevationShadow {
-            level: Theme.elevationLevel2
-            targetColor: surface.color
-            targetRadius: surface.radius
-        }
-    }
-
     Rectangle {
         id: surface
         width: row.width + 2 * toast.pad

@@ -74,6 +74,7 @@ PluginComponent {
         id: toastWindow
         visible: toastModel.count > 0
         color: "transparent"
+        height: stack.height + 24
 
         WlrLayershell.layer: WlrLayershell.Overlay
         WlrLayershell.exclusiveZone: -1
