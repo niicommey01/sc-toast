@@ -4,12 +4,7 @@ A DMS plugin that shows a bottom-centre toast when a screenshot or screen
 recording is saved, with an editable filename, **Open** (default app) and
 **Show in folder** buttons.
 
-```
-┌────────────────────────────────────────────────────┐
-│  Screenshot saved                                   │
-│  Screenshot from 2026-12-12 17-38-00.png  [Open] [Show in folder]  │
-└────────────────────────────────────────────────────┘
-```
+![Screenshot toast: the newest card in front, two older ones tucked behind it](docs/toast.png)
 
 The card is macOS-style frosted glass: niri blurs what's behind it through the
 ext-background-effect protocol (only while DMS blur is on; otherwise the card
