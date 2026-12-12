@@ -19,11 +19,13 @@ in on a spring, restack with a spring, and fade and shrink away.
 - Click the thumbnail or **Open** to open the file.
 - Click the filename to rename it in place (Enter commits, Esc cancels; the
   stem is preselected so the extension is kept).
-- Hover a card to pause its timer and show the close button; swipe it
-  sideways to dismiss it.
+- Hover a card to show its close button; swipe it sideways to dismiss it.
 
-Toasts stack from the bottom (newest nearest the edge, cap 5) and dismiss
-after 7 seconds.
+Toasts form a deck at the bottom centre: the newest card is in front and
+older ones tuck in behind it, a little smaller, with a sliver of each peeking
+out above (up to two deep; cap 5). Hovering the deck fans it out into a list
+and pauses every timer; moving away folds it back. Each card dismisses after
+7 seconds.
 
 ## niri's own screenshot notification
 

@@ -42,10 +42,51 @@ Item {
     readonly property int cardH: host.cardHeight
     readonly property int fromBottom: count - 1 - index
 
+    // Depth in the deck: 0 is the newest card, in front. Collapsed, deeper
+    // cards shrink and sit a little higher, so a sliver of each peeks out
+    // above the one in front; expanded, they fan out into a list.
+    readonly property int depth: fromBottom
+    readonly property bool expanded: host.expanded
+    readonly property bool buried: !expanded && depth > 0
+    readonly property real frontY: stackHeight - host.bottomMargin - cardH - inset
+    readonly property real stackScaleTarget: expanded ? 1 : 1 - depth * host.depthScale
+
     x: host.shadowPad - inset
-    y: stackHeight - host.bottomMargin - cardH - fromBottom * (cardH + host.gap) - inset
+    y: expanded
+        ? frontY - depth * (cardH + host.gap)
+        // Scaling is about the centre, so lift by the shrink as well to keep
+        // the visible top edge exactly `peek` px above the card in front.
+        : frontY - depth * host.peek - cardH * (1 - stackScaleTarget) / 2
+    z: index
     width: cardW + 2 * inset
     height: cardH + 2 * inset
+
+    property real stackScale: stackScaleTarget
+    Behavior on stackScale {
+        enabled: toast._placed
+        SpringAnimation { spring: 3.2; damping: 0.32; epsilon: 0.002 }
+    }
+
+    // Cards deeper than maxVisibleDepth fade out of the collapsed deck.
+    property real stackOpacity: (!expanded && depth > host.maxVisibleDepth) ? 0 : 1
+    Behavior on stackOpacity {
+        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+    }
+
+    // Height of the card (in card coordinates) left visible: the full card,
+    // or, when buried, the peek strip divided back out of this card's scale.
+    property real clipHeight: buried ? host.peek / stackScaleTarget + 1 : cardH
+    Behavior on clipHeight {
+        enabled: toast._placed
+        NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
+    }
+
+    // A buried card shows only its glass, not its contents: the front card's
+    // translucent body would otherwise show a jumble of text through it.
+    property real contentOpacity: buried ? 0 : 1
+    Behavior on contentOpacity {
+        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+    }
 
     property bool _placed: false
     Behavior on y {
@@ -62,16 +103,17 @@ Item {
     // Window-space geometry the parent turns into blur and input regions. The
     // blur shrinks with scale * opacity so the glass condenses away with the
     // card instead of lingering as a blurred rectangle.
-    readonly property real _eff: Math.max(0, Math.min(1, sc * op))
+    readonly property real _size: sc * stackScale
+    readonly property real _fade: op * stackOpacity
+    readonly property real _eff: Math.max(0, Math.min(1, _size * _fade))
     readonly property real blurX: x + inset + dragX + cardW * (1 - _eff) / 2
     readonly property real blurY: y + inset + liftY + cardH * (1 - _eff) / 2
     readonly property real blurW: cardW * _eff
     readonly property real blurH: cardH * _eff
     readonly property real blurRadius: host.cardRadius * _eff
-    readonly property real inputX: x + inset + dragX
-    readonly property real inputY: y + inset
-    readonly property real inputW: leaving ? 0 : cardW
-    readonly property real inputH: leaving ? 0 : cardH
+    // Visible card rect; the parent unions these into one input box.
+    readonly property real inputY: y + inset + cardH * (1 - stackScale) / 2
+    readonly property real inputH: (leaving || stackOpacity < 0.5) ? 0 : cardH * stackScale
 
     // ---- palette (macOS-ish vibrancy) ---------------------------------------
     readonly property bool light: Theme.isLightMode
@@ -163,7 +205,7 @@ Item {
     Timer {
         id: dismissTimer
         interval: toast.host.dismissMs
-        running: toast.entered && !toast.leaving && !hover.hovered && !toast.editing && !swipe.active
+        running: toast.entered && !toast.leaving && !toast.expanded && !toast.editing && !swipe.active
         repeat: false
         onTriggered: toast.dismiss()
     }
@@ -175,14 +217,15 @@ Item {
         y: toast.inset
         width: toast.cardW
         height: toast.cardH
-        opacity: toast.op
+        opacity: toast._fade
+        enabled: !toast.buried
 
         transform: [
             Scale {
                 origin.x: card.width / 2
                 origin.y: card.height / 2
-                xScale: toast.sc
-                yScale: toast.sc
+                xScale: toast._size
+                yScale: toast._size
             },
             Translate {
                 x: toast.dragX
@@ -218,6 +261,11 @@ Item {
         // the glass.
         Item {
             id: shadowHost
+            // A buried card's shadow would show through the front card.
+            opacity: toast.buried ? 0 : 1
+            Behavior on opacity {
+                NumberAnimation { duration: 200 }
+            }
             readonly property int sp: toast.host.shadowPad - toast.inset
             x: -sp
             y: -sp
@@ -262,194 +310,216 @@ Item {
             }
         }
 
-        // Hairline that separates the glass from busy backgrounds.
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -1
-            radius: toast.host.cardRadius + 1
-            color: "transparent"
-            border.width: 1
-            border.color: toast.outerStroke
-        }
+        // Everything visible on the card. While buried, it is clipped to the
+        // strip that peeks out above the card in front, so its outline and
+        // contents never show through the front card's translucent glass.
+        Item {
+            id: clipper
+            x: -1
+            y: -1
+            width: card.width + 2
+            height: toast.clipHeight + 2
+            clip: true
 
-        // Tinted glass body.
-        Rectangle {
-            anchors.fill: parent
-            radius: toast.host.cardRadius
-            color: toast.fillColor
-        }
+            Item {
+                x: 1
+                y: 1
+                width: card.width
+                height: card.height
 
-        // Specular sheen: bright along the top edge, gone by mid-height.
-        Rectangle {
-            anchors.fill: parent
-            radius: toast.host.cardRadius
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: toast.sheenTop }
-                GradientStop { position: 0.45; color: "transparent" }
-                GradientStop { position: 1.0; color: "transparent" }
-            }
-        }
-
-        // Inner light rim.
-        Rectangle {
-            anchors.fill: parent
-            radius: toast.host.cardRadius
-            color: "transparent"
-            border.width: 1
-            border.color: toast.innerStroke
-        }
-
-        // Thumbnail (screenshots) or a glyph (recordings). Click to open.
-        ClippingRectangle {
-            id: thumb
-            anchors.left: parent.left
-            anchors.leftMargin: 12
-            anchors.verticalCenter: parent.verticalCenter
-            width: 76
-            height: 52
-            radius: 11
-            color: toast.controlFill
-            scale: thumbArea.pressed ? 0.96 : (thumbArea.containsMouse ? 1.04 : 1)
-            Behavior on scale {
-                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
-            }
-
-            Image {
-                anchors.fill: parent
-                visible: toast.kind === "screenshot"
-                source: visible ? toast.fileUrl(toast.filePath) : ""
-                sourceSize.width: 160
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                cache: false
-                smooth: true
-                mipmap: true
-                opacity: status === Image.Ready ? 1 : 0
-                Behavior on opacity {
-                    NumberAnimation { duration: 180 }
-                }
-            }
-
-            DIcon {
-                anchors.centerIn: parent
-                visible: toast.kind !== "screenshot"
-                name: "videocam"
-                size: 26
-                color: toast.textPrimary
-            }
-
-            Rectangle {
-                anchors.fill: parent
-                radius: thumb.radius
-                color: "transparent"
-                border.width: 1
-                border.color: toast.innerStroke
-            }
-
-            MouseArea {
-                id: thumbArea
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: toast.openFile()
-            }
-        }
-
-        Row {
-            id: actions
-            anchors.right: parent.right
-            anchors.rightMargin: 14
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 6
-
-            GlassButton {
-                text: "Open"
-                onActivated: toast.openFile()
-            }
-
-            GlassButton {
-                text: "Show in Folder"
-                onActivated: Quickshell.execDetached(["xdg-open", toast.dirname(toast.filePath)])
-            }
-        }
-
-        Column {
-            anchors.left: thumb.right
-            anchors.leftMargin: 12
-            anchors.right: actions.left
-            anchors.rightMargin: 12
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 2
-
-            StyledText {
-                width: parent.width
-                text: toast.title
-                font.pixelSize: 13
-                font.weight: Font.DemiBold
-                color: toast.textPrimary
-                elide: Text.ElideRight
-                wrapMode: Text.NoWrap
-                maximumLineCount: 1
-            }
-
-            StyledText {
-                id: nameText
-                visible: !toast.editing
-                width: parent.width
-                text: toast.fileName
-                font.pixelSize: 12
-                color: nameHover.hovered ? toast.textPrimary : toast.textSecondary
-                elide: Text.ElideMiddle
-                wrapMode: Text.NoWrap
-                maximumLineCount: 1
-
-                HoverHandler {
-                    id: nameHover
-                    cursorShape: Qt.IBeamCursor
-                }
-
-                TapHandler {
-                    onTapped: toast.beginEdit()
-                }
-            }
-
-            TextField {
-                id: renameField
-                visible: toast.editing
-                width: parent.width
-                height: 22
-                topPadding: 2
-                bottomPadding: 2
-                leftPadding: 6
-                rightPadding: 6
-                text: toast.fileName
-                font.pixelSize: 12
-                color: toast.textPrimary
-                selectionColor: Theme.primary
-                selectedTextColor: Theme.primaryText
-                background: Rectangle {
-                    radius: 6
-                    color: toast.controlFill
+                // Hairline that separates the glass from busy backgrounds.
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: -1
+                    radius: toast.host.cardRadius + 1
+                    color: "transparent"
                     border.width: 1
-                    border.color: Theme.primary
+                    border.color: toast.outerStroke
                 }
-                onAccepted: toast.commitRename(text)
-                Keys.onEscapePressed: toast.cancelEdit()
-                onActiveFocusChanged: {
-                    if (!activeFocus && toast.editing && !renameProcess.running)
-                        toast.cancelEdit();
-                }
-            }
 
-            StyledText {
-                visible: toast.renameError !== ""
-                width: parent.width
-                text: toast.renameError
-                font.pixelSize: 11
-                color: Theme.error
-                elide: Text.ElideRight
-                wrapMode: Text.NoWrap
-                maximumLineCount: 1
+                // Tinted glass body.
+                Rectangle {
+                    anchors.fill: parent
+                    radius: toast.host.cardRadius
+                    color: toast.fillColor
+                }
+
+                // Specular sheen: bright along the top edge, gone by mid-height.
+                Rectangle {
+                    anchors.fill: parent
+                    radius: toast.host.cardRadius
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: toast.sheenTop }
+                        GradientStop { position: 0.45; color: "transparent" }
+                        GradientStop { position: 1.0; color: "transparent" }
+                    }
+                }
+
+                // Inner light rim.
+                Rectangle {
+                    anchors.fill: parent
+                    radius: toast.host.cardRadius
+                    color: "transparent"
+                    border.width: 1
+                    border.color: toast.innerStroke
+                }
+
+                // Thumbnail (screenshots) or a glyph (recordings). Click to open.
+                ClippingRectangle {
+                    id: thumb
+                    opacity: toast.contentOpacity
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 76
+                    height: 52
+                    radius: 11
+                    color: toast.controlFill
+                    scale: thumbArea.pressed ? 0.96 : (thumbArea.containsMouse ? 1.04 : 1)
+                    Behavior on scale {
+                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                    }
+
+                    Image {
+                        anchors.fill: parent
+                        visible: toast.kind === "screenshot"
+                        source: visible ? toast.fileUrl(toast.filePath) : ""
+                        sourceSize.width: 160
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        cache: false
+                        smooth: true
+                        mipmap: true
+                        opacity: status === Image.Ready ? 1 : 0
+                        Behavior on opacity {
+                            NumberAnimation { duration: 180 }
+                        }
+                    }
+
+                    DIcon {
+                        anchors.centerIn: parent
+                        visible: toast.kind !== "screenshot"
+                        name: "videocam"
+                        size: 26
+                        color: toast.textPrimary
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: thumb.radius
+                        color: "transparent"
+                        border.width: 1
+                        border.color: toast.innerStroke
+                    }
+
+                    MouseArea {
+                        id: thumbArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: toast.openFile()
+                    }
+                }
+
+                Row {
+                    id: actions
+                    opacity: toast.contentOpacity
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+
+                    GlassButton {
+                        text: "Open"
+                        onActivated: toast.openFile()
+                    }
+
+                    GlassButton {
+                        text: "Show in Folder"
+                        onActivated: Quickshell.execDetached(["xdg-open", toast.dirname(toast.filePath)])
+                    }
+                }
+
+                Column {
+                    opacity: toast.contentOpacity
+                    anchors.left: thumb.right
+                    anchors.leftMargin: 12
+                    anchors.right: actions.left
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+
+                    StyledText {
+                        width: parent.width
+                        text: toast.title
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        color: toast.textPrimary
+                        elide: Text.ElideRight
+                        wrapMode: Text.NoWrap
+                        maximumLineCount: 1
+                    }
+
+                    StyledText {
+                        id: nameText
+                        visible: !toast.editing
+                        width: parent.width
+                        text: toast.fileName
+                        font.pixelSize: 12
+                        color: nameHover.hovered ? toast.textPrimary : toast.textSecondary
+                        elide: Text.ElideMiddle
+                        wrapMode: Text.NoWrap
+                        maximumLineCount: 1
+
+                        HoverHandler {
+                            id: nameHover
+                            cursorShape: Qt.IBeamCursor
+                        }
+
+                        TapHandler {
+                            onTapped: toast.beginEdit()
+                        }
+                    }
+
+                    TextField {
+                        id: renameField
+                        visible: toast.editing
+                        width: parent.width
+                        height: 22
+                        topPadding: 2
+                        bottomPadding: 2
+                        leftPadding: 6
+                        rightPadding: 6
+                        text: toast.fileName
+                        font.pixelSize: 12
+                        color: toast.textPrimary
+                        selectionColor: Theme.primary
+                        selectedTextColor: Theme.primaryText
+                        background: Rectangle {
+                            radius: 6
+                            color: toast.controlFill
+                            border.width: 1
+                            border.color: Theme.primary
+                        }
+                        onAccepted: toast.commitRename(text)
+                        Keys.onEscapePressed: toast.cancelEdit()
+                        onActiveFocusChanged: {
+                            if (!activeFocus && toast.editing && !renameProcess.running)
+                                toast.cancelEdit();
+                        }
+                    }
+
+                    StyledText {
+                        visible: toast.renameError !== ""
+                        width: parent.width
+                        text: toast.renameError
+                        font.pixelSize: 11
+                        color: Theme.error
+                        elide: Text.ElideRight
+                        wrapMode: Text.NoWrap
+                        maximumLineCount: 1
+                    }
+                }
             }
         }
     }
@@ -465,7 +535,7 @@ Item {
         color: toast.light ? Qt.rgba(0.96, 0.96, 0.97, 0.96) : Qt.rgba(0.22, 0.22, 0.24, 0.96)
         border.width: 1
         border.color: toast.light ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.18)
-        opacity: (hover.hovered && !toast.leaving) ? toast.op : 0
+        opacity: (hover.hovered && !toast.leaving && !toast.buried) ? toast.op : 0
         scale: closeArea.pressed ? 0.9 : 1
         visible: opacity > 0
         Behavior on opacity {

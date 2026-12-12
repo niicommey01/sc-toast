@@ -34,6 +34,53 @@ PluginComponent {
     property var slots: []
     property int editingCount: 0
 
+    // Collapsed, older toasts tuck in behind the newest one like a deck of
+    // cards; hovering the stack fans them out into a list.
+    property bool expanded: false
+    readonly property int peek: 10          // px each buried card shows above the one in front
+    readonly property real depthScale: 0.05 // scale lost per level of depth
+    readonly property int maxVisibleDepth: 2
+
+    function setHovered(h) {
+        if (h) {
+            collapseTimer.stop();
+            root.expanded = true;
+        } else {
+            collapseTimer.restart();
+        }
+    }
+
+    Timer {
+        id: collapseTimer
+        interval: 320
+        onTriggered: {
+            if (root.editingCount === 0)
+                root.expanded = false;
+        }
+    }
+
+    onEditingCountChanged: {
+        if (root.editingCount === 0 && !stackHover.hovered)
+            collapseTimer.restart();
+    }
+
+    // Vertical span of every card on screen, for the input mask: one box, so
+    // moving between fanned-out cards never drops the hover.
+    readonly property real inputTop: {
+        let top = Infinity;
+        for (const t of root.slots)
+            if (t && t.inputH > 0)
+                top = Math.min(top, t.inputY);
+        return top === Infinity ? 0 : top;
+    }
+    readonly property real inputBottom: {
+        let bottom = 0;
+        for (const t of root.slots)
+            if (t && t.inputH > 0)
+                bottom = Math.max(bottom, t.inputY + t.inputH);
+        return bottom;
+    }
+
     function claimSlot(item) {
         const s = root.slots.slice();
         while (s.length < root.maxToasts)
@@ -109,18 +156,15 @@ PluginComponent {
         }
     }
 
-    // One region per slot. Blur regions shrink with each card's enter/exit
-    // animation; input regions cover the card plus its close button.
+    // One blur region per slot; each shrinks with its card's animations.
     component SlotRegion: Region {
         required property int slot
-        property bool forInput: false
         readonly property Item t: root.slots[slot] ?? null
-        readonly property real grow: forInput ? 10 : 0
-        x: t ? (forInput ? t.inputX : t.blurX) - grow : 0
-        y: t ? (forInput ? t.inputY : t.blurY) - grow : 0
-        width: t ? (forInput ? t.inputW : t.blurW) + 2 * grow : 0
-        height: t ? (forInput ? t.inputH : t.blurH) + 2 * grow : 0
-        radius: t && !forInput ? t.blurRadius : 0
+        x: t ? t.blurX : 0
+        y: t ? t.blurY : 0
+        width: t ? t.blurW : 0
+        height: t ? t.blurH : 0
+        radius: t ? t.blurRadius : 0
     }
 
     PanelWindow {
@@ -138,12 +182,12 @@ PluginComponent {
 
         anchors.bottom: true
 
+        // The close button overhangs the card corner, hence the 10px slack.
         mask: Region {
-            SlotRegion { slot: 0; forInput: true }
-            SlotRegion { slot: 1; forInput: true }
-            SlotRegion { slot: 2; forInput: true }
-            SlotRegion { slot: 3; forInput: true }
-            SlotRegion { slot: 4; forInput: true }
+            x: root.shadowPad - 10
+            y: root.inputBottom > root.inputTop ? root.inputTop - 10 : 0
+            width: root.inputBottom > root.inputTop ? root.cardWidth + 20 : 0
+            height: root.inputBottom > root.inputTop ? root.inputBottom - root.inputTop + 20 : 0
         }
 
         Region {
@@ -184,6 +228,11 @@ PluginComponent {
         Item {
             id: stackArea
             anchors.fill: parent
+
+            HoverHandler {
+                id: stackHover
+                onHoveredChanged: root.setHovered(hovered)
+            }
 
             Repeater {
                 model: toastModel
